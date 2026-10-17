@@ -90,6 +90,32 @@ Notes:
 - If Unity runs on another machine, set `PX4_SIM_HOSTNAME=<unity host>` in PX4's environment.
 - Unity's Run In Background is enabled, so the sim keeps stepping while another window has focus.
 
+## Standalone build
+
+A built player runs the sim without the Unity editor. Builds for Linux, Windows and macOS are
+attached to each release on GitHub, or can be built from the Actions tab (Build, Run workflow).
+Start the player instead of pressing Play, then start PX4 as above.
+
+Options go after the executable name:
+
+| Option | Default | Effect |
+|---|---|---|
+| `--scene NAME` | `FlightX500` | Vehicle scene: `FlightX500` or `Flight` (quadplane) |
+| `--px4-port PORT` | 4560 | TCP port PX4 SITL connects to |
+| `--ros-ip IP` | 127.0.0.1 | ROS TCP endpoint address |
+| `--ros-port PORT` | 10000 | ROS TCP endpoint port |
+| `--no-ros` | | Don't connect or publish to ROS |
+
+```bash
+./drone-sim.x86_64 --scene Flight --ros-ip 192.168.1.20                            # Linux
+drone-sim.app/Contents/MacOS/drone-unity-sim --scene Flight                        # macOS
+```
+
+On macOS, clear the quarantine flag on a downloaded build first: `xattr -cr drone-sim.app`.
+The `PX4_HOME_*` variables ([Home location](#home-location)) work the same way for a player.
+Unity's own player options also apply, for example `-screen-fullscreen 0 -screen-width 1280
+-screen-height 720` for a window.
+
 ## Flying
 
 ### QGroundControl

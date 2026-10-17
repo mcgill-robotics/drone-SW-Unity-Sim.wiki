@@ -71,7 +71,7 @@ the simulated field agrees with PX4's expectation at any home location.
 |---|---|
 | IMU (`Sensors/ImuModel.cs`) | Acceleration and angular rate at the sensor's mount point, with white noise and slowly wandering bias. PX4 and the ROS IMU topic read the same instance |
 | Magnetometer, barometer, airspeed, GPS | Computed in the bridge from ground truth, with noise |
-| Cameras (`Sensors/CameraPublisher.cs`) | Forward and down cameras rendered to a texture, read back asynchronously, published as JPEG with a matching `CameraInfo` |
+| Cameras (`Sensors/CameraPublisher.cs`) | Forward and down cameras, rendered only at publish time and only while the ROS endpoint is connected, read back asynchronously and published as JPEG with a matching `CameraInfo` |
 
 Every channel sent to PX4 carries some noise. PX4 treats a reading that repeats the exact same
 value as a failed sensor.

@@ -8,7 +8,8 @@ Assets/_Project/Scripts/     DroneSim assembly, namespace DroneSim
   Vehicle/     Rotor, Wing, ControlSurface, VehicleActuators, ManualControl (keyboard flying)
   Sensors/     ImuModel, SensorDelayBuffer, ROS publishers (IMU, cameras, ground truth)
   World/       GeoOrigin (home, GPS), WorldMagneticModel, Wind
-  Core/        SimSettings, ROSSettings (topic names), ROSClock, ROSPublisher base, SimulationResetManager
+  Core/        SimSettings, ROSSettings (topic names), ROSClock, ROSPublisher base, SimulationResetManager,
+               CommandLineOptions (player options)
   UserCamera/  Chase and free cameras
   Utils/       Noise generators
 Assets/Editor/DroneSim/      SceneBuilder
@@ -67,6 +68,20 @@ conversions, geodetic math, the magnetic field table and actuators.
   ```
 
 End-to-end: `tools/px4_flight_test.py` with PX4 connected ([Setup](Setup#flight-test-script)).
+
+## CI
+
+GitHub Actions, using game-ci's Unity images:
+
+- `.github/workflows/tests.yml` runs the edit-mode tests on every push to `main` and every pull
+  request.
+- `.github/workflows/build.yml` builds Linux, Windows and macOS players. Run it from the Actions
+  tab, or push a tag such as `v0.1.0`; a tag also creates a draft release with the three builds
+  zipped.
+
+Both need a Unity license in the repository secrets: `UNITY_EMAIL`, `UNITY_PASSWORD` and either
+`UNITY_SERIAL` (Pro or Student license) or `UNITY_LICENSE` (contents of a Personal `.ulf` file).
+Only one Unity job runs at a time so they don't compete for the license.
 
 ## ROS topics
 
