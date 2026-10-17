@@ -112,20 +112,7 @@ Only one Unity job runs at a time so they don't compete for the license.
 
 ## ROS topics
 
-Published by Unity through the ROS TCP endpoint:
-
-| Topic | Type | Rate |
-|---|---|---|
-| `/clock` | rosgraph_msgs/Clock | 10 Hz |
-| `/sim/forward_cam/image_raw/compressed` | sensor_msgs/CompressedImage, 1280x720 JPEG | 10 Hz |
-| `/sim/forward_cam/camera_info` | sensor_msgs/CameraInfo | 10 Hz |
-| `/sim/down_cam/image_raw/compressed` | sensor_msgs/CompressedImage, 1280x720 JPEG | 10 Hz |
-| `/sim/down_cam/camera_info` | sensor_msgs/CameraInfo | 10 Hz |
-| `/sim/ground_truth/pose` | geometry_msgs/PoseStamped (ENU, relative to the Unity origin) | 50 Hz |
-| `/sim/ground_truth/twist` | geometry_msgs/TwistStamped (body FLU) | 50 Hz |
-| `/sim/ground_truth/gps` | sensor_msgs/NavSatFix | 50 Hz |
-
-Subscribed: `/simulation/reset` (std_msgs/Bool) resets the vehicle to its start pose on `true`.
+Full list with types, rates and ports: [Interfaces](Architecture#interfaces).
 
 - Camera topics, frames, resolution, rate and format are in `sim_config.json`
   ([Camera config](#camera-config)). The other topic and frame names are on `ROSSettings`.

@@ -13,16 +13,44 @@ Unity ──── HIL MAVLink, TCP 4560 ──► PX4 SITL ── uXRCE-DDS, UD
 
 <!-- todo: cleaner diagram -->
 
-| Process | Role | Connections |
-|---|---|---|
-| Unity | Physics, sensors, rendering | Listens for PX4 on TCP 4560; connects to the ROS TCP endpoint on TCP 10000 |
-| PX4 SITL | The real autopilot code, built for the host | Unity; MAVLink on UDP 14550 (ground station) and 14540 (API); uXRCE-DDS on UDP 8888 |
-| QGroundControl | Parameters, monitoring, missions, logs | PX4 over MAVLink |
-| Micro XRCE-DDS agent | Exposes PX4's internal topics to ROS 2 as `/fmu/...` | PX4, ROS 2 |
-| ROS TCP endpoint | Exposes Unity's publishers to ROS 2 | Unity, ROS 2 |
+| Process | Role |
+|---|---|
+| Unity | Physics, sensors, rendering |
+| PX4 SITL | The real autopilot code, built for the host |
+| QGroundControl | Parameters, monitoring, missions, logs |
+| Micro XRCE-DDS agent | Exposes PX4's internal topics to ROS 2 as `/fmu/...` |
+| ROS TCP endpoint | Exposes Unity's publishers to ROS 2 |
 
 PX4 receives sensor readings and sends actuator outputs; it cannot tell Unity from Gazebo or from
 real hardware. Everything above PX4 is unaware of the simulator.
+
+## Interfaces
+
+Every port and topic, and what takes its place on the real drone.
+
+| Port or topic | Type | Between | Rate | Real drone |
+|---|---|---|---|---|
+| TCP 4560 | MAVLink HIL | PX4 SITL and Unity (Unity listens) | 250 Hz, lockstep | Sensors and actuators wired to the Pixhawk |
+| UDP 14550 | MAVLink | PX4 and QGroundControl | | Telemetry radio |
+| UDP 14540 | MAVLink | PX4 and scripts (`tools/px4_flight_test.py`) | | None |
+| UDP 8888 | uXRCE-DDS | PX4 and the Micro XRCE-DDS agent | | Serial or Ethernet, Pixhawk to Jetson |
+| TCP 10000 | ROS TCP | Unity and the ROS TCP endpoint (Unity connects) | | None, camera drivers publish on the Jetson |
+| `/fmu/in/...`, `/fmu/out/...` | px4_msgs | ROS 2 and PX4, through the agent | Set by PX4 | Same |
+| `/sim/forward_cam/image_raw/compressed` | sensor_msgs/CompressedImage, 1280x720 JPEG | Unity to ROS 2 | 10 Hz | Forward camera driver |
+| `/sim/forward_cam/camera_info` | sensor_msgs/CameraInfo | Unity to ROS 2 | 10 Hz | Forward camera driver |
+| `/sim/down_cam/image_raw/compressed` | sensor_msgs/CompressedImage, 1280x720 JPEG | Unity to ROS 2 | 10 Hz | Down camera driver |
+| `/sim/down_cam/camera_info` | sensor_msgs/CameraInfo | Unity to ROS 2 | 10 Hz | Down camera driver |
+| `/clock` | rosgraph_msgs/Clock | Unity to ROS 2 | 10 Hz | None, sim only |
+| `/sim/ground_truth/pose` | geometry_msgs/PoseStamped, ENU relative to the Unity origin | Unity to ROS 2 | 50 Hz | None, sim only |
+| `/sim/ground_truth/twist` | geometry_msgs/TwistStamped, body FLU | Unity to ROS 2 | 50 Hz | None, sim only |
+| `/sim/ground_truth/gps` | sensor_msgs/NavSatFix | Unity to ROS 2 | 50 Hz | None, sim only |
+| `/simulation/reset` | std_msgs/Bool, `true` resets the vehicle | ROS 2 to Unity | On demand | None, sim only |
+
+- Camera rows are the defaults in `sim_config.json` ([Camera config](Development#camera-config)).
+- Ports are the defaults. `--px4-port`, `--ros-ip` and `--ros-port` change them in a build
+  ([Standalone build](Setup#standalone-build)).
+- Flight code should only use topics the real drone has. Sim-only topics are for tests and
+  debugging.
 
 ## PX4 bridge and lockstep
 

@@ -190,7 +190,7 @@ Optional. The sim runs without it. Two separate bridges are involved:
   ```
 
 On macOS, run Unity and PX4 natively and ROS 2 in a Linux container with UDP 8888 and TCP 10000
-reachable from the host. The topic list is in [Development](Development#ros-topics).
+reachable from the host. Every port and topic is listed in [Interfaces](Architecture#interfaces).
 
 ## Troubleshooting
 

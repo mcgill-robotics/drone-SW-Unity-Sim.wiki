@@ -15,7 +15,7 @@ and a quadplane standing in for the team's aircraft.
 | Page | Contents |
 |---|---|
 | [Setup](Setup) | Requirements, building PX4, running the sim, flying it, ROS 2, troubleshooting |
-| [Architecture](Architecture) | Processes and ports, lockstep, coordinate frames, sensors, vehicle model |
-| [Development](Development) | Code layout, changing a vehicle, actuator channels, tests, ROS topics, keys |
+| [Architecture](Architecture) | Processes, every port and topic, lockstep, coordinate frames, sensors, vehicle model |
+| [Development](Development) | Code layout, changing a vehicle, camera config, actuator channels, tests, keys |
 
 Repository: https://github.com/mcgill-robotics/drone-SW-Unity-Sim
