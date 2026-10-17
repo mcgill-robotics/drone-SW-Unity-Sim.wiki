@@ -1,42 +1,37 @@
 # Setup
 
-This gets you from zero to a drone flying in the sim. You only build PX4 once. After that it's
-just: press Play in Unity, start PX4, fly.
+## Requirements
 
-## What you need
+- Unity 6000.6.0f1 (through Unity Hub)
+- PX4 v1.17.0, built for SITL
+- Python 3 + pymavlink, for the flight test script
+- QGroundControl (optional)
+- ROS 2 (optional)
 
-- **Unity 6.6** (exactly `6000.6.0f1`, install it through Unity Hub)
-- **PX4 v1.17.0**, built for SITL (steps below)
-- **Python 3** with `pymavlink`, for the flight test script
-- **QGroundControl** (optional), for watching and flying by hand
-- **ROS 2** (optional), only if you want the sim's topics or our ROS stack
+Only tested on macOS. Linux should be fine with the normal PX4 setup but hasn't been tried.
+Windows needs WSL2 for PX4, also not tried.
 
-Only macOS has been tested so far. Linux should work the normal PX4 way, but nobody has tried it
-with this sim yet. Windows can't build PX4 SITL natively, so you'd need WSL2, which also hasn't
-been tried.
-
-## 1. Get the project
+## Project
 
 ```bash
 git clone https://github.com/mcgill-robotics/drone-SW-Unity-Sim.git
 ```
 
-Open the folder in Unity Hub with `6000.6.0f1`. The first open takes a while because Unity
-imports everything.
+Open it in Unity Hub with 6000.6.0f1. First import takes a while.
 
-## 2. Build PX4 (once)
+## PX4 build
 
-Use the same PX4 release as our flight controller, v1.17.0:
+Only once. Same version as the flight controller:
 
 ```bash
 git clone --recursive -b v1.17.0 https://github.com/PX4/PX4-Autopilot.git
 cd PX4-Autopilot
 ```
 
-**macOS:**
+macOS:
 
 ```bash
-xcode-select --install                # if you don't have the command line tools yet
+xcode-select --install   # if needed
 brew install cmake ninja
 python3 -m venv .venv && .venv/bin/pip install -r Tools/setup/requirements.txt
 source .venv/bin/activate
@@ -44,137 +39,121 @@ ulimit -S -n 2048
 make px4_sitl
 ```
 
-If that fails with C++17 errors in Gazebo code, it's Homebrew's protobuf getting picked up. We
-don't use Gazebo, so just turn it off:
+If it fails with C++17 errors in Gazebo code, Homebrew's protobuf is getting picked up. We don't
+need Gazebo, so turn it off:
 
 ```bash
 make px4_sitl CMAKE_ARGS="-DCMAKE_DISABLE_FIND_PACKAGE_Protobuf=TRUE"
 ```
 
-**Linux (Ubuntu):**
+Ubuntu:
 
 ```bash
-bash ./Tools/setup/ubuntu.sh --no-sim-tools   # we don't need Gazebo
+bash ./Tools/setup/ubuntu.sh --no-sim-tools
 make px4_sitl
 ```
 
-## 3. Run it
+## Running
 
-Always start Unity first, then PX4.
+Unity first, then PX4.
 
-1. In Unity, open `Assets/_Project/Scenes/FlightX500.unity` and press **Play**. The text in the
-   top left says `PX4 SITL: waiting on TCP 4560`.
+1. Open `Assets/_Project/Scenes/FlightX500.unity`, press Play. Top left should say
+   `PX4 SITL: waiting on TCP 4560`.
 
-   [todo: image of the Unity game view with the "waiting on TCP 4560" overlay]
+   [todo: image of the waiting overlay]
 
-2. From the `PX4-Autopilot` folder, start PX4 with the airframe that matches the scene:
+2. In `PX4-Autopilot`:
 
    ```bash
    PX4_SIM_MODEL=none_iris ./build/px4_sitl_default/bin/px4 -d
    ```
 
-3. The overlay switches to `PX4 SITL: connected lockstep=on`. Once PX4 prints
-   `Ready for takeoff!` you're good to go.
+3. Overlay changes to `PX4 SITL: connected lockstep=on`. Wait for `Ready for takeoff!` in the PX4
+   output.
 
-   [todo: image of the overlay showing connected and lockstep on]
+   [todo: image of the connected overlay]
 
-| Scene | Vehicle | `PX4_SIM_MODEL` |
+| Scene | Vehicle | PX4_SIM_MODEL |
 |---|---|---|
-| `FlightX500.unity` | X500 quad | `none_iris` |
-| `Flight.unity` | Quadplane | `gazebo-classic_standard_vtol` |
+| FlightX500.unity | X500 | none_iris |
+| Flight.unity | Quadplane | gazebo-classic_standard_vtol |
 
-A couple of gotchas:
+Notes:
 
-- Don't use `make px4_sitl gazebo-classic_standard_vtol`, because that also launches Gazebo. Run
-  the binary directly like above.
-- The `gz_*` airframes won't work. They talk to Gazebo over Gazebo's own transport, not MAVLink.
-- `-d` means no interactive shell. Drop it if you want the `pxh>` prompt.
+- Don't use `make px4_sitl gazebo-classic_standard_vtol`, it starts Gazebo too
+- `gz_*` airframes don't work, they use Gazebo transport instead of MAVLink
+- `-d` means no PX4 shell. Remove it if you want `pxh>`
 
-## 4. Fly it
+## Flying
 
-**QGroundControl:** just open it. PX4 sends to UDP 14550 and QGC picks it up by itself.
+- QGC: just open it, connects on UDP 14550
+- Flight test script (UDP 14540, works with QGC open):
 
-**Flight test script** (uses UDP 14540, so it can run while QGC is open):
+  ```bash
+  pip install pymavlink
+  python3 tools/px4_flight_test.py hover   # takeoff to 5 m, hover, land
+  python3 tools/px4_flight_test.py vtol    # quadplane: transition, 60 s fixed wing, back, land
+  ```
 
-```bash
-pip install pymavlink
-python3 tools/px4_flight_test.py hover    # take off to 5 m, hover, land
-python3 tools/px4_flight_test.py vtol     # quadplane only: transition, 60 s on the wing, back, land
-```
+  Ends with `PASS` or says which step failed.
 
-It prints PX4's state every second and ends with `PASS`, or tells you which step failed.
+- Quadplane demo mission: `missions/vtol_flyaround.plan` (VTOL takeoff, ~1.2 km lap, landing). In
+  QGC: Plan view > File > Open, Upload, then Start Mission in the Fly view.
+- Keyboard without PX4: `M`, see [Keys](Development#keys)
 
-**Demo mission:** for the quadplane, `missions/vtol_flyaround.plan` is a VTOL takeoff, a lap of
-about 1.2 km on the wing, and a landing. In QGC: Plan view > File > Open, Upload, then Start
-Mission in the Fly view.
+## Home location
 
-**Keyboard (no PX4):** with the Game view focused, press `M` to fly with the keyboard. More keys
-are on [Working on the Sim](Working-on-the-Sim).
+Default is PX4's SITL home in Zurich (47.397742, 8.545594, 488 m).
 
-## Changing the home location
+PX4 gets its home from the GPS Unity sends, so `PX4_HOME_LAT/LON/ALT` have to be set for Unity,
+not PX4:
 
-By default the drone starts at PX4's usual SITL home in Zurich (47.397742, 8.545594, 488 m).
-
-With this sim, PX4 takes its home from the GPS that Unity sends. So `PX4_HOME_LAT`,
-`PX4_HOME_LON` and `PX4_HOME_ALT` have to be set **for Unity**, not PX4. Either:
-
-- export them and launch the editor from that same terminal (opening Unity from the Dock won't
-  see them):
+- Export them and start Unity from the same terminal (launching from the Dock won't see them):
 
   ```bash
   export PX4_HOME_LAT=45.5048 PX4_HOME_LON=-73.5772 PX4_HOME_ALT=30   # Montreal
   /Applications/Unity/Hub/Editor/6000.6.0f1/Unity.app/Contents/MacOS/Unity -projectPath .   # from the project folder
   ```
 
-- or set them on the `GeoOrigin` component on the `Managers` object (heads up: rebuilding the
-  scenes resets this).
+- Or set them on `GeoOrigin` on the `Managers` object. Gets reset when the scenes are rebuilt.
 
-drone-2027's `check_lap` flies Montreal waypoints, so it needs the Montreal home above.
+drone-2027's `check_lap` uses Montreal waypoints, so it needs the Montreal home.
 
-## ROS 2 (optional)
+## ROS 2
 
-There are two separate connections:
+Optional, the sim runs fine without it.
 
-- **PX4's topics** (`/fmu/...`) go through the Micro XRCE-DDS agent. Use agent v2.4.x, because v3
-  doesn't work with PX4 v1.17.
+- PX4 topics (`/fmu/...`) go through the Micro XRCE-DDS agent. Use v2.4.x, v3 doesn't work with
+  PX4 1.17.
 
   ```bash
   MicroXRCEAgent udp4 -p 8888
   ```
 
-- **The sim's topics** (cameras, IMU, ground truth, `/clock`) come from Unity through the ROS TCP
-  endpoint on port 10000:
+- Sim topics (cameras, IMU, ground truth, `/clock`) go through the ROS TCP endpoint on port 10000.
 
   ```bash
   ros2 run ros_tcp_endpoint default_server_endpoint --ros-args -p ROS_IP:=0.0.0.0
   ```
 
-The sim doesn't need ROS at all. If there's no endpoint, Unity logs one connection error and
-keeps going.
-
-On macOS, run Unity and PX4 normally and put ROS 2 in a Linux container, with UDP 8888 and TCP
-10000 reachable from the host.
+On macOS: Unity and PX4 native, ROS 2 in a Linux container with UDP 8888 and TCP 10000 open.
 
 ## Troubleshooting
 
-- **PX4 stops after `selected parameter backup file` and never connects.** A PX4 startup command
-  got stuck, or an old PX4 is still running. Kill everything and start again:
+- **PX4 stuck after `selected parameter backup file`**: a startup command hung or an old PX4 is
+  still running. Kill everything and restart:
 
   ```bash
   pkill -9 -f px4_sitl_default/bin/px4; pkill -9 -f px4-; rm -f /tmp/px4_lock-0 /tmp/px4-sock-0
   ```
 
-- **Weird preflight failures after switching vehicles.** PX4 resets its params when the airframe
-  changes, but it keeps missions from the last run in `build/px4_sitl_default/rootfs/dataman`. An
-  old quadplane mission can fail the X500's checks. Stop PX4 and delete that file.
-- **Unity says it can't listen on TCP 4560.** Another Unity editor or simulator has the port.
-- **PX4 logs `poll timeout`.** Unity isn't stepping. Play mode is paused or stopped.
-- **Unity says `lockstep paused`.** PX4 stopped sending motor commands for 3 steps, so Unity
-  carries on without it until PX4 answers again. Usually PX4 got killed without closing the
-  connection.
-- **QGC stays disconnected.** Check PX4 is actually running (see the first point) and that
-  nothing else is using UDP 14550.
-- **drone-2027's checks lose the agent in Docker on macOS.** Docker Desktop's UDP forwarding
-  breaks when the agent inside the container restarts, and every check starts and stops its own
-  agent. Run the agent as the container's main process instead, and pass `--no-agent` to every
-  check.
+- **Preflight fails after switching vehicles**: params reset when the airframe changes, missions
+  don't. Stop PX4 and delete `build/px4_sitl_default/rootfs/dataman`.
+- **Unity can't listen on TCP 4560**: another editor or sim is using the port.
+- **PX4 logs `poll timeout`**: Unity isn't stepping, play mode is paused or stopped.
+- **Unity logs `lockstep paused`**: PX4 didn't answer for 3 steps, Unity keeps going on its own
+  until it does. Usually PX4 got killed without closing the socket.
+- **QGC won't connect**: check PX4 is actually running and nothing else is on UDP 14550.
+- **drone-2027 checks lose the agent in Docker on macOS**: Docker Desktop's UDP forwarding breaks
+  when the agent restarts, and each check starts and stops its own. Run the agent as the
+  container's main process and pass `--no-agent` to every check.
