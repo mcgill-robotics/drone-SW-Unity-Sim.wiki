@@ -8,7 +8,7 @@ MAVLink scripts ─ MAVLink UDP 14540 ──┤
                                       ▼
 Unity ──── HIL MAVLink, TCP 4560 ──► PX4 SITL ── uXRCE-DDS, UDP 8888 ──► ROS 2
   │                                                                       ▲
-  └──────── cameras, IMU, ground truth, /clock (ROS TCP endpoint) ────────┘
+  └────────── cameras, ground truth, /clock (ROS TCP endpoint) ───────────┘
 ```
 
 <!-- todo: cleaner diagram -->
@@ -69,9 +69,9 @@ the simulated field agrees with PX4's expectation at any home location.
 
 | Sensor | Source |
 |---|---|
-| IMU (`Sensors/ImuModel.cs`) | Acceleration and angular rate at the sensor's mount point, with white noise and slowly wandering bias. PX4 and the ROS IMU topic read the same instance |
+| IMU (`Sensors/ImuModel.cs`) | Acceleration and angular rate at the sensor's mount point, with white noise and slowly wandering bias. Sent to PX4 only, like the Pixhawk's IMU on the real drone |
 | Magnetometer, barometer, airspeed, GPS | Computed in the bridge from ground truth, with noise |
-| Cameras (`Sensors/CameraPublisher.cs`) | Forward and down cameras, rendered only at publish time and only while the ROS endpoint is connected, read back asynchronously and published as JPEG with a matching `CameraInfo` |
+| Cameras (`Sensors/CameraPublisher.cs`) | Forward and down cameras, rendered only at publish time and only while the ROS endpoint is connected, read back asynchronously and published as JPEG or raw with a matching `CameraInfo`. Set up in `sim_config.json` ([Camera config](Development#camera-config)) |
 
 Every channel sent to PX4 carries some noise. PX4 treats a reading that repeats the exact same
 value as a failed sensor.

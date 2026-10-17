@@ -6,13 +6,14 @@
 Assets/_Project/Scripts/     DroneSim assembly, namespace DroneSim
   Bridge/      Px4HilBridge (PX4 connection, lockstep), MavlinkCodec
   Vehicle/     Rotor, Wing, ControlSurface, VehicleActuators, ManualControl (keyboard flying)
-  Sensors/     ImuModel, SensorDelayBuffer, ROS publishers (IMU, cameras, ground truth)
+  Sensors/     ImuModel, SensorDelayBuffer, ROS publishers (cameras, ground truth)
   World/       GeoOrigin (home, GPS), WorldMagneticModel, Wind
-  Core/        SimSettings, ROSSettings (topic names), ROSClock, ROSPublisher base, SimulationResetManager,
-               CommandLineOptions (player options)
+  Core/        SimSettings, ROSSettings (sim-only topic names), SimConfig (sim_config.json), ROSClock,
+               ROSPublisher base, SimulationResetManager, CommandLineOptions (player options)
   UserCamera/  Chase and free cameras
   Utils/       Noise generators
 Assets/Editor/DroneSim/      SceneBuilder
+Assets/StreamingAssets/      sim_config.json (cameras)
 Assets/Tests/EditMode/       Unit tests
 tools/                       px4_flight_test.py
 missions/                    QGroundControl mission for the quadplane
@@ -33,6 +34,32 @@ are in `Assets/Editor/DroneSim/SceneBuilder.cs`. To change a vehicle:
 <!-- todo: image of the Drone Sim menu -->
 
 Changes made in the Inspector are overwritten by the next rebuild, so put them in the builder.
+
+## Camera config
+
+`Assets/StreamingAssets/sim_config.json`, read at startup. In a build it is in
+`drone-sim_Data/StreamingAssets/` (Windows, Linux) or
+`drone-sim.app/Contents/Resources/Data/StreamingAssets/` (macOS), so it can be edited without
+rebuilding. `--config PATH` uses another file ([Standalone build](Setup#standalone-build)).
+
+One entry per camera, matched to the camera object in the scene by `name`:
+
+| Field | Meaning |
+|---|---|
+| `name` | Camera object in the scene: `ForwardCamera` or `DownCamera` |
+| `topic` | Image topic. `sensor_msgs/CameraInfo` goes on `camera_info` next to it |
+| `frameId` | `frame_id` in the image and camera info headers |
+| `width`, `height` | Resolution in pixels |
+| `rate` | Publish rate in Hz |
+| `verticalFov` | Vertical field of view in degrees. Intrinsics follow from it, no distortion |
+| `format` | `jpeg`: `sensor_msgs/CompressedImage` on `<topic>/compressed`. `raw`: `sensor_msgs/Image` (rgba8) on `<topic>` |
+| `jpegQuality` | 1 to 100, for `jpeg` |
+
+A camera with no entry or a bad one isn't published, and the Unity console says why. Camera mounts
+(position, tilt) are in `SceneBuilder.cs` with the rest of the vehicle.
+
+The topic names are placeholders under `/sim/`. Set them to what the real drone's camera drivers
+publish once that's decided, so the same code runs on both.
 
 ## Actuator channels
 
@@ -90,7 +117,6 @@ Published by Unity through the ROS TCP endpoint:
 | Topic | Type | Rate |
 |---|---|---|
 | `/clock` | rosgraph_msgs/Clock | 10 Hz |
-| `/sim/imu/data` | sensor_msgs/Imu (body FLU, orientation relative to ENU) | 10 Hz |
 | `/sim/forward_cam/image_raw/compressed` | sensor_msgs/CompressedImage, 1280x720 JPEG | 10 Hz |
 | `/sim/forward_cam/camera_info` | sensor_msgs/CameraInfo | 10 Hz |
 | `/sim/down_cam/image_raw/compressed` | sensor_msgs/CompressedImage, 1280x720 JPEG | 10 Hz |
@@ -101,15 +127,17 @@ Published by Unity through the ROS TCP endpoint:
 
 Subscribed: `/simulation/reset` (std_msgs/Bool) resets the vehicle to its start pose on `true`.
 
-- Topic and frame names are on `ROSSettings`.
-- Publish rates are on each publisher component. The ROS master switch and JPEG settings are on
-  `SimSettings`; with JPEG off, cameras publish `sensor_msgs/Image` on `.../image_raw` instead.
+- Camera topics, frames, resolution, rate and format are in `sim_config.json`
+  ([Camera config](#camera-config)). The other topic and frame names are on `ROSSettings`.
+- Clock and ground truth rates are on their publisher components. The ROS master switch is on
+  `SimSettings`.
 - `/fmu/...` topics come from PX4 through the XRCE-DDS agent, not from Unity.
 
 ## Settings
 
 | Setting | Where |
 |---|---|
+| Cameras: topics, frames, resolution, rate, format | `Assets/StreamingAssets/sim_config.json` |
 | Wind: mean vector, gust amplitude, gust period | `Wind` on `Managers` |
 | Randomize mass, thrust and wind on reset (off by default) | `SimulationResetManager` on `Managers` |
 | IMU noise and latency | `ImuModel` on the vehicle's `IMU` object |

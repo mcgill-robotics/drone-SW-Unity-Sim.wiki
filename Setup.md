@@ -105,6 +105,7 @@ Options go after the executable name:
 | `--ros-ip IP` | 127.0.0.1 | ROS TCP endpoint address |
 | `--ros-port PORT` | 10000 | ROS TCP endpoint port |
 | `--no-ros` | | Don't connect or publish to ROS |
+| `--config PATH` | `StreamingAssets/sim_config.json` | Camera config file, see [Camera config](Development#camera-config) |
 
 ```bash
 ./drone-sim.x86_64 --scene Flight --ros-ip 192.168.1.20                            # Linux
@@ -180,7 +181,7 @@ Optional. The sim runs without it. Two separate bridges are involved:
   MicroXRCEAgent udp4 -p 8888
   ```
 
-- Unity's topics (cameras, IMU, ground truth, `/clock`) go through the ROS TCP endpoint. Unity
+- Unity's topics (cameras, ground truth, `/clock`) go through the ROS TCP endpoint. Unity
   connects to `127.0.0.1:10000`; change the address on the `ROSConnection` component of
   `Managers` if the endpoint runs elsewhere.
 
