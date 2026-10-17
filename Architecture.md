@@ -1,6 +1,6 @@
 # Architecture
 
-## Overview
+## Processes
 
 ```
 QGroundControl ── MAVLink UDP 14550 ──┐
@@ -11,79 +11,91 @@ Unity ──── HIL MAVLink, TCP 4560 ──► PX4 SITL ── uXRCE-DDS, UD
   └──────── cameras, IMU, ground truth, /clock (ROS TCP endpoint) ────────┘
 ```
 
-[todo: cleaner diagram]
+<!-- todo: cleaner diagram -->
 
-- PX4 SITL is the real PX4 code compiled for your computer. Gets sensor data, sends motor
-  commands, doesn't know it's a sim.
-- Unity is the physical world. Takes the motor commands, applies forces, sends back sensor
-  readings.
-- QGC, ROS 2 and scripts only talk to PX4, so they work the same on the sim and the real drone.
-
-| Process | Does | Ports |
+| Process | Role | Connections |
 |---|---|---|
-| Unity | Physics, sensors, rendering | TCP 4560 (PX4), TCP 10000 (ROS endpoint) |
-| PX4 SITL | Autopilot | UDP 14550 (QGC), 14540 (scripts), 8888 (XRCE-DDS) |
-| QGC | Monitoring, params, missions, logs | Talks to PX4 |
-| XRCE-DDS agent | PX4 topics to ROS 2 `/fmu/...` | PX4, ROS 2 |
-| ROS TCP endpoint | Unity topics to ROS 2 | Unity, ROS 2 |
+| Unity | Physics, sensors, rendering | Listens for PX4 on TCP 4560; connects to the ROS TCP endpoint on TCP 10000 |
+| PX4 SITL | The real autopilot code, built for the host | Unity; MAVLink on UDP 14550 (ground station) and 14540 (API); uXRCE-DDS on UDP 8888 |
+| QGroundControl | Parameters, monitoring, missions, logs | PX4 over MAVLink |
+| Micro XRCE-DDS agent | Exposes PX4's internal topics to ROS 2 as `/fmu/...` | PX4, ROS 2 |
+| ROS TCP endpoint | Exposes Unity's publishers to ROS 2 | Unity, ROS 2 |
 
-## Lockstep
+PX4 receives sensor readings and sends actuator outputs; it cannot tell Unity from Gazebo or from
+real hardware. Everything above PX4 is unaware of the simulator.
 
-Same MAVLink HIL interface as Gazebo Classic. Every physics step (250 Hz):
+## PX4 bridge and lockstep
 
-1. Unity sends IMU, mag, baro and airspeed (GPS at 10 Hz)
-2. Unity waits for PX4's motor and servo commands
-3. Unity applies them and steps the physics
+`Bridge/Px4HilBridge.cs` implements PX4's simulator MAVLink interface, the one Gazebo Classic
+uses. Unity listens on TCP 4560 and PX4's `simulator_mavlink` module connects to it.
+`Bridge/MavlinkCodec.cs` is a minimal MAVLink v2 encoder and parser for the messages involved.
 
-Sim time only moves when PX4 answers. On a slow machine the sim runs slower than real time, PX4
-never gets stale data. PX4 uses sim time as its clock.
+Every physics step (250 Hz, Unity's fixed timestep):
 
-If PX4 doesn't answer for 3 steps, Unity stops waiting until it does.
+1. Unity sends `HIL_SENSOR` (accelerometer, gyro, magnetometer, barometer, airspeed), plus
+   `HIL_GPS` at 10 Hz and `HIL_STATE_QUATERNION` (ground truth, for PX4's logs) at 50 Hz.
+2. Unity waits for `HIL_ACTUATOR_CONTROLS`: 16 channels, motors 0..1 and servos -1..1.
+3. The controls go to the vehicle's actuators and the physics steps.
 
-## Frames
+Simulated time advances only after PX4 answers, so a slow machine runs slower than real time
+rather than feeding PX4 stale data. The step timestamp is simulated time, which PX4 uses as its
+clock. If PX4 fails to answer for three consecutive 1 s timeouts, Unity stops waiting and steps
+on its own until controls arrive again.
 
-| | World | Body |
+## Coordinate frames
+
+| Where | World | Body |
 |---|---|---|
 | Unity | x east, y up, z north (left-handed) | x right, y up, z forward |
 | PX4 | NED | FRD |
-| ROS topics from the sim | ENU | FLU (REP 103) |
+| ROS topics from Unity | ENU | FLU (REP 103) |
 
-[todo: image of the three axis sets on the drone]
+<!-- todo: image of the three axis sets on the drone -->
 
-Each conversion is in one place in the code and has unit tests. Angular rates flip sign between
-left- and right-handed frames, not just swap axes.
+Each conversion exists in one place: `Px4HilBridge.BodyToFrd`, `RateToFrd` and `ToNedFrd` for
+PX4; `GeoOrigin.ToEnu` and `ToEnuFlu` for ROS world data; the ROS TCP connector's `To<FLU>()` for
+ROS body vectors. Angular rates are pseudovectors, so a change of handedness flips their sign
+after the axis swap. Unit tests cover the PX4 and ENU conversions.
+
+`World/GeoOrigin.cs` holds the latitude, longitude and altitude of the Unity origin and converts
+positions to and from geodetic coordinates with a flat-earth approximation, which is adequate
+within a few kilometres. PX4 takes its home from the GPS Unity sends, so the home location is
+configured on the Unity side ([Setup](Setup#home-location)).
+
+`World/WorldMagneticModel.cs` is a copy of the lookup table PX4 uses to check its compass, so
+the simulated field agrees with PX4's expectation at any home location.
 
 ## Sensors
 
-- IMU: accel and gyro at the IMU mount, white noise + slow bias drift. PX4 and the ROS IMU topic
-  read the same one.
-- Mag, baro, airspeed, GPS: from the true state + noise.
-- Cameras: forward and down, published as JPEG + camera info.
+| Sensor | Source |
+|---|---|
+| IMU (`Sensors/ImuModel.cs`) | Acceleration and angular rate at the sensor's mount point, with white noise and slowly wandering bias. PX4 and the ROS IMU topic read the same instance |
+| Magnetometer, barometer, airspeed, GPS | Computed in the bridge from ground truth, with noise |
+| Cameras (`Sensors/CameraPublisher.cs`) | Forward and down cameras rendered to a texture, read back asynchronously, published as JPEG with a matching `CameraInfo` |
 
-Every sensor needs some noise. PX4 marks a sensor as failed if it keeps repeating the exact same
-value.
+Every channel sent to PX4 carries some noise. PX4 treats a reading that repeats the exact same
+value as a failed sensor.
 
-## Physics
+## Vehicle model
 
-One rigidbody, all forces go on it. No control or mixing in Unity, that's all PX4.
+All forces act on one rigidbody. Mixing and control stay in PX4; Unity only turns channel
+values into forces.
 
-- Rotor: thrust goes with speed squared, speed lags the command a bit, plus reaction torque
-- Wing: lift vs angle of attack up to stall, drag, sideforce, stability and damping
-- Control surface: moment from airspeed and deflection
-- Wind: mean wind + slow gusts
+| Component | Model |
+|---|---|
+| `Rotor` | Thrust = max thrust x speed^2 along the rotor axis at its mount point, plus a reaction torque. Speed follows the command through a first-order lag. Spin direction follows the sign of PX4's `CA_ROTORn_KM` (+1 is counter-clockwise from above) |
+| `Wing` | Linear lift curve up to stall, parasitic and induced drag, sideforce, static stability and rate damping, applied at the aerodynamic centre. Airspeed subtracts the wind |
+| `ControlSurface` | A moment about one body axis, proportional to dynamic pressure and deflection, behind a servo lag |
+| `Wind` (`World/Wind.cs`) | Mean vector plus slow gusts |
 
-X500 numbers are from PX4's Gazebo model. Quadplane thrust and aero are guesses that fly, to be
+All vehicle numbers are in `Assets/Editor/DroneSim/SceneBuilder.cs`. The X500's come from PX4's
+Gazebo model. The quadplane's mass (6.5 kg) and prop size (16 inch) match the team's aircraft;
+its thrust, inertia and aerodynamics are placeholders sized to fly under PX4 and should be
 replaced with measured values.
-
-## Home and GPS
-
-`GeoOrigin` holds the lat/lon/alt of the Unity origin and turns positions into GPS. PX4 takes its
-home from that GPS, which is why home is set on the Unity side ([Setup](Setup#home-location)).
-
-The magnetic field comes from the same table PX4 checks its compass against, so the two always
-agree.
 
 ## Scenes
 
-Both scenes are generated by `SceneBuilder.cs`, which has every vehicle number. Don't edit the
-scenes by hand, see [Vehicle config](Development#vehicle-config).
+Both scenes are generated by `SceneBuilder.cs`: a flat ground plane with a runway, a `Managers`
+object carrying the scene-wide components (`SimSettings`, `ROSSettings`, `GeoOrigin`, `Wind`,
+`Px4HilBridge`, `ROSConnection` and others), the vehicle, and a chase camera. Edit the builder
+rather than the scenes; see [Vehicle config](Development#vehicle-config).

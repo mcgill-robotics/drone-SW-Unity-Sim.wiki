@@ -3,36 +3,40 @@
 ## Code layout
 
 ```
-Assets/_Project/Scripts/     runtime code, namespace DroneSim
-  Bridge/      PX4 connection, MAVLink encoder
-  Vehicle/     Rotor, Wing, ControlSurface, VehicleActuators, ManualControl (keyboard)
-  Sensors/     IMU, cameras, ground truth, sensor delay
-  World/       GeoOrigin (home + GPS), magnetic field table, Wind
-  Core/        settings, ROS topic names, ROS clock, publisher base, reset
-  UserCamera/  chase and free camera
-  Utils/       noise
+Assets/_Project/Scripts/     DroneSim assembly, namespace DroneSim
+  Bridge/      Px4HilBridge (PX4 connection, lockstep), MavlinkCodec
+  Vehicle/     Rotor, Wing, ControlSurface, VehicleActuators, ManualControl (keyboard flying)
+  Sensors/     ImuModel, SensorDelayBuffer, ROS publishers (IMU, cameras, ground truth)
+  World/       GeoOrigin (home, GPS), WorldMagneticModel, Wind
+  Core/        SimSettings, ROSSettings (topic names), ROSClock, ROSPublisher base, SimulationResetManager
+  UserCamera/  Chase and free cameras
+  Utils/       Noise generators
 Assets/Editor/DroneSim/      SceneBuilder
-Assets/Tests/EditMode/       unit tests
+Assets/Tests/EditMode/       Unit tests
 tools/                       px4_flight_test.py
-missions/                    QGC mission for the quadplane
+missions/                    QGroundControl mission for the quadplane
 ```
 
-`SimSettings`, `ROSSettings`, `GeoOrigin` and `Wind` are components on the `Managers` object.
+Scene-wide components (`SimSettings`, `ROSSettings`, `GeoOrigin`, `Wind`) live on the `Managers`
+object and are reached through a static `Instance`.
 
 ## Vehicle config
 
-1. Edit the numbers in `Assets/Editor/DroneSim/SceneBuilder.cs`
-2. In Unity: Drone Sim > Build Flight Scenes
-3. Commit the builder and the scenes
+Vehicle numbers (mass, inertia, rotor positions and thrust, wing coefficients, camera placement)
+are in `Assets/Editor/DroneSim/SceneBuilder.cs`. To change a vehicle:
 
-[todo: image of the Drone Sim menu]
+1. Edit the builder.
+2. In Unity, run Drone Sim > Build Flight Scenes (or Build Quadplane Scene / Build X500 Scene).
+3. Commit the builder and the regenerated scenes together.
 
-Inspector changes get wiped on the next rebuild, put them in the builder.
+<!-- todo: image of the Drone Sim menu -->
 
-## Quadplane channels
+Changes made in the Inspector are overwritten by the next rebuild, so put them in the builder.
 
-From PX4's `1040_gazebo-classic_standard_vtol` airframe. Same table in code as
-`StandardVtolChannels`.
+## Actuator channels
+
+The quadplane follows PX4's `1040_gazebo-classic_standard_vtol` airframe. The same mapping is in
+code as `StandardVtolChannels` in `Vehicle/VehicleActuators.cs`.
 
 | Channel | Actuator | Range | Notes |
 |---|---|---|---|
@@ -41,68 +45,75 @@ From PX4's `1040_gazebo-classic_standard_vtol` airframe. Same table in code as
 | 2 | Lift rotor front-left | 0..1 | CW |
 | 3 | Lift rotor rear-right | 0..1 | CW |
 | 4 | Pusher | 0..1 | |
-| 5 | Left aileron | -1..1 | positive rolls left |
-| 6 | Right aileron | -1..1 | positive rolls right |
-| 7 | Elevator | -1..1 | positive pitches nose up |
+| 5 | Left aileron | -1..1 | Positive rolls left |
+| 6 | Right aileron | -1..1 | Positive rolls right |
+| 7 | Elevator | -1..1 | Positive pitches nose up |
 
-No rudder. X500 uses 0-3 in the same order. When we get our own airframe, update
-`StandardVtolChannels`, the builder and this table together.
-
-## Keys
-
-Game view focused.
-
-| Key | Does |
-|---|---|
-| R | Reset to start pose |
-| M | Toggle keyboard flying (no PX4) |
-| Shift / Ctrl | Lift rotors up / down |
-| W / S | Pitch |
-| A / D | Roll |
-| Q / E | Yaw |
-| Up / Down | Pusher |
-| Space | Cut motors |
-| Right drag | Orbit camera |
-| Scroll | Zoom |
+The airframe has no rudder. The X500 uses channels 0 to 3 in the same order. When the team's
+aircraft gets its own PX4 airframe, update `StandardVtolChannels`, the builder and this table
+together.
 
 ## Tests
 
-Edit mode unit tests for MAVLink bytes (checked against pymavlink), frame conversions, geo math,
-magnetic field and actuators.
+Edit-mode unit tests cover MAVLink encoding (checked against frames from pymavlink), frame
+conversions, geodetic math, the magnetic field table and actuators.
 
-- Unity: Window > General > Test Runner > EditMode > Run All
-- Terminal, with the editor closed:
+- In Unity: Window > General > Test Runner > EditMode > Run All.
+- From a terminal, with the editor closed, from the project folder:
 
   ```bash
   /Applications/Unity/Hub/Editor/6000.6.0f1/Unity.app/Contents/MacOS/Unity -batchmode -nographics \
     -projectPath . -runTests -testPlatform EditMode -testResults results.xml -logFile test.log
   ```
 
-End to end: `tools/px4_flight_test.py` with PX4 connected.
+End-to-end: `tools/px4_flight_test.py` with PX4 connected ([Setup](Setup#flight-test-script)).
 
 ## ROS topics
 
-From Unity through the ROS TCP endpoint:
+Published by Unity through the ROS TCP endpoint:
 
 | Topic | Type | Rate |
 |---|---|---|
 | `/clock` | rosgraph_msgs/Clock | 10 Hz |
-| `/sim/imu/data` | sensor_msgs/Imu | 10 Hz |
-| `/sim/forward_cam/image_raw/compressed` | sensor_msgs/CompressedImage | 10 Hz |
+| `/sim/imu/data` | sensor_msgs/Imu (body FLU, orientation relative to ENU) | 10 Hz |
+| `/sim/forward_cam/image_raw/compressed` | sensor_msgs/CompressedImage, 1280x720 JPEG | 10 Hz |
 | `/sim/forward_cam/camera_info` | sensor_msgs/CameraInfo | 10 Hz |
-| `/sim/down_cam/image_raw/compressed` | sensor_msgs/CompressedImage | 10 Hz |
+| `/sim/down_cam/image_raw/compressed` | sensor_msgs/CompressedImage, 1280x720 JPEG | 10 Hz |
 | `/sim/down_cam/camera_info` | sensor_msgs/CameraInfo | 10 Hz |
-| `/sim/ground_truth/pose` | geometry_msgs/PoseStamped (ENU) | 50 Hz |
+| `/sim/ground_truth/pose` | geometry_msgs/PoseStamped (ENU, relative to the Unity origin) | 50 Hz |
 | `/sim/ground_truth/twist` | geometry_msgs/TwistStamped (body FLU) | 50 Hz |
 | `/sim/ground_truth/gps` | sensor_msgs/NavSatFix | 50 Hz |
 
-- `/simulation/reset` (std_msgs/Bool): resets the vehicle on `true`
-- Topic and frame names: `ROSSettings`
-- Rates: on each publisher. ROS on/off and JPEG settings: `SimSettings`
-- `/fmu/...` topics come from PX4 through the agent, not from Unity
+Subscribed: `/simulation/reset` (std_msgs/Bool) resets the vehicle to its start pose on `true`.
+
+- Topic and frame names are on `ROSSettings`.
+- Publish rates are on each publisher component. The ROS master switch and JPEG settings are on
+  `SimSettings`; with JPEG off, cameras publish `sensor_msgs/Image` on `.../image_raw` instead.
+- `/fmu/...` topics come from PX4 through the XRCE-DDS agent, not from Unity.
 
 ## Settings
 
-- Wind: `Wind` on `Managers` (mean vector, gust size, gust period)
-- Randomize on reset: `SimulationResetManager` (mass, thrust, wind), off by default
-- Sensor noise: IMU on `ImuModel`, GPS/baro/mag/airspeed on `Px4HilBridge`
+| Setting | Where |
+|---|---|
+| Wind: mean vector, gust amplitude, gust period | `Wind` on `Managers` |
+| Randomize mass, thrust and wind on reset (off by default) | `SimulationResetManager` on `Managers` |
+| IMU noise and latency | `ImuModel` on the vehicle's `IMU` object |
+| GPS, barometer, magnetometer and airspeed noise; lockstep timeout | `Px4HilBridge` on `Managers` |
+| ROS endpoint address and port | `ROSConnection` on `Managers` |
+
+## Keys
+
+With the Game view focused:
+
+| Key | Action |
+|---|---|
+| R | Reset the vehicle to its start pose |
+| M | Toggle keyboard flying (PX4 controls are ignored while on) |
+| Shift / Ctrl | Lift rotor collective up / down |
+| W / S | Pitch nose down / nose up |
+| A / D | Roll left / right |
+| Q / E | Yaw left / right |
+| Up / Down | Pusher throttle |
+| Space | Cut all motors |
+| Right drag | Orbit the chase camera |
+| Scroll | Zoom |
